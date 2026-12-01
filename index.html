@@ -1022,7 +1022,7 @@ function finish() {
 }
 function goHome() { document.body.classList.remove('is-reveal'); clearInterval(timerId);clearTimeout(autoNextId);timerId=null;autoNextId=null;document.body.classList.remove('timed-mode');showScreen('home'); }
 function handleKey(e) {
-  if (state!=='play'||e.altKey||e.ctrlKey||e.metaKey||e.repeat) return;
+  if (state!=='play'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target?.closest?.('.ml-portal-link,[data-ml-app-home]')) return;
   if(e.key==='Enter') { e.preventDefault(); if($('feedbackPanel').hidden)submit();else nextQuestion(); return; }
   if(!$('feedbackPanel').hidden) return;
   if(e.key==='-'||e.key==='−') { e.preventDefault();setSign(-1); }
