@@ -665,9 +665,15 @@ header.site-header .brand small{line-height:1.35;margin-top:3px}
         <div class="values-title">値 <span>ひとつ選ぼう</span></div>
         <div class="value-grid" id="valueGrid" role="group" aria-label="答えの値"></div>
         <div class="action-line"><button type="button" class="primary-button" id="checkButton" disabled>答えを決定 <span aria-hidden="true">→</span></button><button type="button" class="skip-button" id="skipButton">パスする</button></div>
+        <div id="practiceHelp" class="action-line" hidden>
+          <button type="button" class="skip-button" id="practiceHint"></button>
+          <button type="button" class="skip-button" id="practiceReveal"></button>
+        </div>
+        <p id="practiceStatus" role="status" hidden></p>
         <p class="keyboard-tip">キーボード：1〜7で値・−で符号・Enterで決定</p>
       </section>
 
+      <button type="button" class="skip-button" id="practiceFinish" hidden></button>
       <section id="feedbackPanel" class="feedback-panel" hidden aria-live="polite">
         <div class="feedback-lead"><div class="feedback-emblem" id="feedbackEmblem" aria-hidden="true">✦</div><div><h2 id="feedbackTitle">いいね！</h2><p id="feedbackSubtitle">単位円で確認してみよう。</p></div></div>
         <div class="correct-answer"><span>正しい答え</span><strong id="revealedAnswer" class="math-tex">sin π/6 = 1/2</strong></div>
@@ -681,10 +687,11 @@ header.site-header .brand small{line-height:1.35;margin-top:3px}
       <div class="result-sparkle" aria-hidden="true">✦ ✧ ✦</div><p class="eyebrow">TIME ATTACK · FINISH</p><h1>チャレンジ、おつかれさま！</h1><p class="result-lead" id="resultMessage">挑戦した分だけ、前に進んだよ。</p>
       <div class="result-feature"><span>今回の正解数</span><div><strong id="resultCorrect">0</strong><span>問</span></div></div>
       <div class="result-details"><div><span>答えた問題</span><strong id="resultAttempted">0問</strong></div><div><span>最大連続正解</span><strong id="resultBestStreak">0問</strong></div><div><span>自己ベスト</span><strong id="resultRecord">0問</strong></div></div>
-      <div class="result-actions"><button type="button" id="retryButton" class="primary-button">もう1回チャレンジ →</button><button type="button" id="homeButton" class="secondary-button">モード選択へ</button></div>
+      <p id="practiceRates" hidden></p><div class="result-actions"><button type="button" id="retryButton" class="primary-button">もう1回チャレンジ →</button><button type="button" id="homeButton" class="secondary-button">モード選択へ</button></div>
     </section>
     <footer class="site-footer">TRIG BLOOM · 正確な値を、図で理解しよう。</footer>
   </main>
+<script src="./practice-session-v1.js"></script>
 <script>'use strict';
 
 
@@ -752,6 +759,25 @@ const TRANSLATIONS = {"ja":{"brandSubtitle":"三角関数を、少しずつ得�
 const STATIC_TRANSLATIONS = [[".brand small","brandSubtitle","text"],["#homeTitle","homeTitle","html"],[".home-intro .lead","homeLead","html"],[".home-visual-top","homeVisualTop","prepend"],[".home-visual-foot","homeVisualFoot","text"],[".home-action-top h2","homeActionTitle","text"],[".home-action-top p","homeActionSub","text"],[".mode-practice .mode-name","modePracticeName","text"],[".mode-practice .mode-desc","modePracticeDesc","text"],[".mode-practice .mode-cta","modePracticeCta","html"],[".mode-timed .mode-name","modeTimedName","text"],[".mode-timed .mode-desc","modeTimedDesc","text"],[".mode-timed .mode-cta","modeTimedCta","html"],[".level-heading","levelHeading","text"],["[data-level=\"basic\"]","levelBasic","firstText"],["[data-level=\"all\"]","levelAll","firstText"],[".bottom-tip","homeBottomTip","afterSpan"],["#backButton","back","text"],[".status-cell:nth-child(1) .status-label","statusCorrect","text"],[".status-cell:nth-child(2) .status-label","statusStreak","text"],[".status-cell:nth-child(3) .status-label","statusTime","text"],[".status-cell:nth-child(4) .status-label","statusAttempts","text"],[".answer-heading h2","answerHeading","text"],[".selected-preview","selectedLabel","firstText"],[".group-name","signLabel","text"],[".input-hint","signHint","text"],[".values-title","valuesLabel","firstText"],[".values-title span","valuesHint","text"],["#checkButton","checkButton","html"],["#skipButton","skipButton","text"],[".keyboard-tip","keyboardTip","text"],[".correct-answer > span","correctAnswerLabel","text"],[".explanation-copy h3","unitCircleHeading","text"],[".circle-footnote","circleFootnote","firstText"],["#nextButton","nextButton","html"],["#timedAutoNote","timedAutoNote","text"],["#resultScreen > h1","resultTitle","text"],[".result-feature > span","resultCorrect","text"],[".result-feature > div > span","unitShort","text"],[".result-details > div:nth-child(1) > span","resultAnswered","text"],[".result-details > div:nth-child(2) > span","resultStreak","text"],[".result-details > div:nth-child(3) > span","resultRecord","text"],["#retryButton","retry","text"],["#homeButton","homeButton","text"],[".site-footer","siteFooter","text"]];
 let language = 'ja';
 let resultData = null;
+let practice=null, practiceMessage=null, lastRejected=null;
+const practiceCopy=(ja,en)=>language==='en'?en:ja;
+const practiceClock=ManatyPracticeV1.createVisibleTimer(()=>performance.now(),ms=>practice?.addVisibleTime(ms),false);
+document.addEventListener('visibilitychange',()=>practiceClock.setRunning(!document.hidden&&!!practice&&state==='play'));
+function renderPracticeControls(){
+  const active=!!practice&&state==='play';
+  $('practiceHelp').hidden=$('practiceFinish').hidden=!active;
+  $('practiceHint').textContent=practiceCopy('考え方のヒント','Hint');
+  $('practiceReveal').textContent=practiceCopy('解答・解説を見る','Show answer');
+  $('practiceFinish').textContent=practiceCopy('演習を終える','Finish practice');
+  const status=$('practiceStatus');
+  status.hidden=!active||!practiceMessage;
+  if(practiceMessage==='wrong')status.textContent=practiceCopy('符号と値をもう一度考えよう。','Check the sign and value, then try again.');
+  if(practiceMessage==='hint')status.textContent=t(current.fn==='sin'?'explainSin':current.fn==='cos'?'explainCos':'explainTan');
+}
+function endPractice(){
+  practiceClock.setRunning(false);
+  return practice?.end();
+}
 const t = key => TRANSLATIONS[language][key];
 function setTextNode(element,text) {
   const node=Array.from(element.childNodes).find(n=>n.nodeType===Node.TEXT_NODE);
@@ -804,6 +830,7 @@ function setLanguage(next){
     }else if(lastResult)reveal(lastResult,true);
     if(mode==='timed')tick();
   }
+  renderPracticeControls();
   if(state==='result'&&resultData)renderResult();
 }
 
@@ -882,6 +909,7 @@ function chooseLevel(next) {
   writeRecord('trig-bloom-level',level==='all'?1:0);
 }
 function start(nextMode) {
+  endPractice();practice=nextMode==='practice'?ManatyPracticeV1.createSession():null;renderLocaleStatic();
   document.body.classList.remove('is-reveal');
   clearInterval(timerId); clearTimeout(autoNextId); timerId=null; autoNextId=null;
   mode=nextMode; current=null; queue=[]; correct=0; attempts=0; streak=0; maxStreak=0; questionCount=0;
@@ -909,6 +937,9 @@ function nextQuestion() {
   if (mode==='timed' && performance.now()>=deadline) { finish(); return; }
   if (!queue.length) rebuildQueue();
   current=queue.pop(); questionCount++;
+  practiceMessage=null;lastRejected=null;
+  if(practice){practiceClock.checkpoint();practice.begin(String(questionCount),current.fn);practiceClock.setRunning(!document.hidden);}
+  renderPracticeControls();
   selectedMagnitude=null; selectedSign=1;
   $('questionNumber').textContent=String(questionCount).padStart(2,'0');
   $('questionFormula').innerHTML=svgMath(texQuestion(current.fn,current.angle.rad));
@@ -920,6 +951,7 @@ function nextQuestion() {
 function submit(skipped=false) {
   if (state!=='play'||!$('feedbackPanel').hidden) return;
   const answer=currentAnswer(); if (!skipped && answer===null) return;
+  if(practice){submitPractice(answer,skipped);return;}
   if (mode==='timed'&&performance.now()>=deadline) { finish(); return; }
   const expected=current.angle[current.fn];
   const isCorrect=!skipped && answer===expected;
@@ -937,6 +969,23 @@ function submit(skipped=false) {
     if(state!=='play') return;
     autoNextId=setTimeout(()=>{if(state==='play')nextQuestion();},680);
   }
+}
+function submitPractice(answer,skipped){
+  const id=String(questionCount);
+  practiceClock.checkpoint();
+  if(skipped){practice.skip(id);attempts=practice.snapshot().problems;updateStats();nextQuestion();return;}
+  if(answer===lastRejected)return;
+  const expected=current.angle[current.fn],isCorrect=answer===expected;
+  if(!practice.answer(id,isCorrect))return;
+  const s=practice.snapshot();
+  streak=s.combo;correct=s.selfCorrect+s.hintCorrect+s.retryCorrect;attempts=s.problems;
+  updateStats();
+  if(!isCorrect){
+    lastRejected=answer;practiceMessage='wrong';renderPracticeControls();
+    return;
+  }
+  lastResult={isCorrect,expected,skipped:false};
+  reveal(lastResult);
 }
 function reveal(result,refreshOnly=false) {
   document.body.classList.add('is-reveal');
@@ -1016,6 +1065,22 @@ function tick() {
 }
 function renderResult(){
   if(!resultData)return;
+  const summary=resultData.practice;
+  $('practiceRates').hidden=!summary;
+  $('resultRecord').parentElement.hidden=!!summary;
+  if(summary){
+    const rate=value=>value===null?'—':Math.round(value*100)+'%';
+    const screen=$('resultScreen');
+    screen.querySelector('.eyebrow').textContent='PRACTICE';
+    screen.querySelector('h1').textContent=practiceCopy('演習結果','Practice results');
+    $('resultMessage').textContent=practiceCopy('単位円を使って、答えの意味も確かめよう。','Use the unit circle to check what each value means.');
+    $('resultCorrect').textContent=summary.selfCorrect+summary.hintCorrect+summary.retryCorrect;
+    $('resultAttempted').textContent=summary.problems+t('unitShort');
+    $('resultBestStreak').textContent=summary.bestCombo+t('unitShort');
+    $('retryButton').textContent=practiceCopy('もう一度演習する','Practice again');
+    $('practiceRates').textContent=practiceCopy('最終正答率 ','Final accuracy ')+rate(summary.rate)+' · '+practiceCopy('自力正答率 ','Independent accuracy ')+rate(summary.selfRate)+' · '+practiceCopy('自力／ヒント／再挑戦 ','Independent / Assisted / Retry ')+[summary.selfCorrect,summary.hintCorrect,summary.retryCorrect].join(' / ')+' · '+practiceCopy('解答閲覧／スキップ／未完了 ','Revealed / Skipped / Unfinished ')+[summary.answersViewed,summary.skipped,summary.unfinished].join(' / ')+' · '+practiceCopy('誤答経験 ','Questions with errors ')+summary.incorrect+' · '+practiceCopy('演習時間 ','Practice time ')+Math.round(summary.elapsedMs/1000)+t('secShort');
+    return;
+  }
   const {correct:scored,attempts:answered,maxStreak:longest,record,isNew}=resultData;
   $('resultCorrect').textContent=scored;
   $('resultAttempted').textContent=answered+t('unitShort');
@@ -1027,15 +1092,19 @@ function finish() {
   if(state!=='play')return;
   document.body.classList.remove('is-reveal');
   clearInterval(timerId);clearTimeout(autoNextId);timerId=null;autoNextId=null;
+  if(practice){
+    resultData={practice:endPractice()};
+    showScreen('result');renderResult();return;
+  }
   const key='trig-bloom-record-'+level;
   const old=readRecord(key),isNew=correct>old;
   if(isNew)writeRecord(key,correct);
   resultData={correct,attempts,maxStreak,record:Math.max(old,correct),isNew};
   showScreen('result');renderResult();
 }
-function goHome() { document.body.classList.remove('is-reveal'); clearInterval(timerId);clearTimeout(autoNextId);timerId=null;autoNextId=null;document.body.classList.remove('timed-mode');showScreen('home'); }
+function goHome() {endPractice();practice=null;document.body.classList.remove('is-reveal'); clearInterval(timerId);clearTimeout(autoNextId);timerId=null;autoNextId=null;document.body.classList.remove('timed-mode');showScreen('home'); }
 function handleKey(e) {
-  if (state!=='play'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target?.closest?.('.ml-portal-link,[data-ml-app-home]')) return;
+  if (state!=='play'||e.altKey||e.ctrlKey||e.metaKey||e.repeat||e.target?.closest?.('.ml-portal-link,[data-ml-app-home],#practiceHint,#practiceReveal,#practiceFinish')) return;
   if(e.key==='Enter') { e.preventDefault(); if($('feedbackPanel').hidden)submit();else nextQuestion(); return; }
   if(!$('feedbackPanel').hidden) return;
   if(e.key==='-'||e.key==='−') { e.preventDefault();setSign(-1); }
@@ -1054,7 +1123,18 @@ function init() {
   $('nextButton').addEventListener('click',nextQuestion);
   $('backButton').addEventListener('click',goHome);
   $('homeButton').addEventListener('click',goHome);
-  $('retryButton').addEventListener('click',()=>start('timed'));
+  $('retryButton').addEventListener('click',()=>start(resultData?.practice?'practice':'timed'));
+  $('practiceHint').addEventListener('click',()=>{
+    if(!practice||!$('feedbackPanel').hidden)return;
+    practice.hint(String(questionCount));practiceMessage='hint';renderPracticeControls();
+  });
+  $('practiceReveal').addEventListener('click',()=>{
+    if(!practice||!$('feedbackPanel').hidden)return;
+    practice.reveal(String(questionCount));
+    attempts=practice.snapshot().problems;updateStats();
+    lastResult={isCorrect:false,skipped:true,expected:current.angle[current.fn]};reveal(lastResult);
+  });
+  $('practiceFinish').addEventListener('click',finish);
   document.addEventListener('keydown',handleKey);
   $('basicLevelMath').innerHTML=svgMath('0\\;\\sim\\;\\frac{\\pi}{2}');
   $('allLevelMath').innerHTML=svgMath('0\\;\\sim\\;2\\pi');
