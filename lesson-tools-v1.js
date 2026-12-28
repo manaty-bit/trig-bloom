@@ -483,3 +483,106 @@ if(['quad-lab','function-combo','twin-cipher','log-lab','construct-lab'].include
  new MutationObserver(()=>{if(!entry.isConnected)placeEntry()}).observe(document.body,{childList:true,subtree:true})
 }
 })()
+
+// MANATY LAB • inline mathematics. Keep UI counters and existing renderers intact.
+;(() => {
+  'use strict'
+  const scopes = {
+    "trig-bloom": "#questionGuide,#practiceHint,.feedback-lead,#feedbackPanel,#answerPreview,.answer-panel button,.question-small"
+}
+  const app = document.currentScript?.dataset.app || (scopes['balance-rescue'] ? 'balance-rescue' : '')
+  const scope = scopes[app]
+  if (!scope || !document.body) return
+  const style = document.createElement('style')
+  style.textContent = [
+    '@font-face{font-family:MLInlineCM;src:url("/math-app-portal/apps/proportion-quest/fonts/latinmodern-math.otf") format("opentype");font-display:swap}',
+    'body math.ml-inline,body .ml-math-key{font-family:"ML Latin Modern Math","Latin Modern Math",MLInlineCM,math!important;font-weight:400!important;font-style:normal!important;letter-spacing:normal!important;font-variant-numeric:normal}',
+    'body math.ml-inline{font-size:1.1em;white-space:nowrap;pointer-events:none;math-style:compact}',
+    'body math.ml-inline mo{margin:0;padding:0}'
+  ].join('\n')
+  if (app === 'proof-steps') style.textContent += '\n.math{font-family:ProofMath,MLInlineCM,math;letter-spacing:normal}'
+  if (app === 'number-line-dash') style.textContent += '\n#equation{font-family:MLInlineCM,math;font-weight:400}'
+  document.head.append(style)
+  const skip = 'math,svg,canvas,mjx-container,.katex,.MathJax,.loglab-tex,math-field,script,style,input,textarea,select,[contenteditable],.optionNo,.option-no,.question-number,.choice-index,.questionNumber,.num,.badge,.streak,.time,.meter,.tag,.eyebrow,.track,.keyhint,.frac,.math-frac,.rl-math-render,.ml-tools,#questionNumber,.math-tex,.math-expression,.math-operator,.answer>.key,.math-prose .math,#answers .math,.solution-lines .math,.solution-compare .math,.solution-result .math,.math-inline.variable,.axis,.smallcaps,.stage-num,.counter,.progress,.index,.opt-number,.index-no'
+  const parts = /(?<![A-Za-z0-9_])(?:[+−-][ \t]*)?(?:\d+(?:\.\d+)?(?:\/\d+)?[a-dx-zπθ]?|[a-dx-zπθ])(?:[ \t]*[=≠<>≦≧≤≥+×÷−±-][ \t]*[+−-]?(?:\d+(?:\.\d+)?(?:\/\d+)?[a-dx-zπθ]?|[a-dx-zπθ]))*°?(?![A-Za-z0-9_])/g
+  function element(tag, value) {
+    const el = document.createElementNS('http://www.w3.org/1998/Math/MathML',tag)
+    if (value !== undefined) el.textContent = value
+    return el
+  }
+  function formula(value) {
+    const math = element('math')
+    math.setAttribute('class','ml-inline')
+    math.setAttribute('aria-label',value)
+    let operand = false
+    for (const token of value.match(/\d+(?:\.\d+)?(?:\/\d+)?|[^\s]/gu)) {
+      if (token.includes('/')) {
+        const frac = element('mfrac')
+        frac.append(...token.split('/').map(v => element('mn',v)))
+        math.append(frac)
+      } else if (/\d/.test(token)) math.append(element('mn',token))
+      else if (/[a-zπθ]/.test(token)) math.append(element('mi',token))
+      else {
+        const op = element('mo',token === '-' ? '−' : token)
+        const space = !operand || token === '°' ? 0 : /[=≠<>≦≧≤≥]/.test(token) ? 5 : 4
+        for (const side of ['lspace','rspace']) op.setAttribute(side,space/18+'em')
+        math.append(op)
+        operand = false
+        continue
+      }
+      operand = true
+    }
+    return math
+  }
+  function typeset(node) {
+    const host = node.parentElement
+    if (!host || !host.closest(scope) || host.closest(skip)) return
+    const text = node.data
+    if (!text.trim() || text.length > 1200 || /\\[a-z]+|\$\$/.test(text)) return
+    // Keep the text and event targets of single-key controls exactly as authored.
+    if (host.matches('button') && host.childNodes.length === 1) {
+      const single = /^\s*(?:[+−-]?\d+(?:\.\d+)?|[+−±×÷=<>≦≧√π.−/]|sin|cos|tan|log|lim)\s*$/.test(text)
+      host.classList.toggle('ml-math-key',single)
+      if (single) return
+    }
+    const result = document.createDocumentFragment()
+    let last = 0
+    for (const match of text.matchAll(parts)) {
+      const value = match[0].trim()
+      const start = match.index + match[0].indexOf(value)
+      const end = start + value.length
+      const before = text.slice(0,start), after = text.slice(end)
+      if (/(?:問題|第|QUESTION|Q|STAGE|STEP|LEVEL|ヒント|题目)\s*\d+\s*(?:\/|of)\s*$/i.test(before) ||
+          /(?:第|STEP|STAGE|LEVEL|COMBO|問題|問題番号|QUESTION|Question|Q|残り|あと|ベスト|ヒント|No\.?)\s*$/i.test(before) ||
+          /^\s*(?:問|回|秒|手戻す|手目|手で|連続|もん|題|题|次式|桁|けた|段階|分野|種類|ステップ|セット|streak|questions?\b|分間|手目|個目|つ目|コンボ|年|点獲得|%|％|sec\b|times\b|combo\b)/i.test(after)) continue
+      if (/^[a-d]$/.test(value) && /[A-Za-z]{2}/.test(text)) continue
+      if (/^\d+$/.test(value) && /^\s*[.)、]/.test(after) && !before.trim() && after.trim().length>1) continue
+      result.append(text.slice(last,start),formula(value))
+      last = end
+    }
+    if (last) {
+      result.append(text.slice(last))
+      node.replaceWith(result)
+    }
+  }
+  function scan(root) {
+    if (!root.isConnected) return
+    if (root.nodeType === Node.TEXT_NODE) return typeset(root)
+    if (root.nodeType !== Node.ELEMENT_NODE || root.closest(skip)) return
+    if (!root.closest(scope) && !root.querySelector(scope)) return
+    const walker = document.createTreeWalker(root,NodeFilter.SHOW_TEXT)
+    const nodes = []
+    while (walker.nextNode()) nodes.push(walker.currentNode)
+    nodes.forEach(typeset)
+  }
+  scan(document.body)
+  const observer = new MutationObserver(records => {
+    const roots = new Set()
+    for (const record of records) {
+      if (record.type === 'characterData') roots.add(record.target)
+      else for (const n of record.addedNodes) roots.add(n)
+    }
+    roots.forEach(scan)
+  })
+  observer.observe(document.body,{subtree:true,childList:true,characterData:true})
+})()
